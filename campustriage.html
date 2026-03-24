@@ -1,0 +1,2147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CampusTriage – AI Health Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #f0f4f8;
+    --surface: #ffffff;
+    --surface2: #f7f9fc;
+    --border: #e2e8f0;
+    --text: #1a202c;
+    --text2: #4a5568;
+    --text3: #718096;
+    --accent: #2563eb;
+    --accent-light: #eff6ff;
+    --accent2: #0891b2;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --yellow: #d97706;
+    --yellow-bg: #fffbeb;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --emergency: #b91c1c;
+    --emergency-bg: #fee2e2;
+    --card-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06);
+    --card-shadow-hover: 0 4px 12px rgba(0,0,0,0.12), 0 12px 32px rgba(0,0,0,0.10);
+    --radius: 16px;
+    --radius-sm: 10px;
+    --radius-xs: 6px;
+    --font: 'Plus Jakarta Sans', sans-serif;
+    --font2: 'Space Grotesk', sans-serif;
+    --nav-height: 64px;
+    --bottom-height: 68px;
+  }
+  [data-theme="dark"] {
+    --bg: #0f1117;
+    --surface: #1a1d26;
+    --surface2: #21252f;
+    --border: #2d3348;
+    --text: #f0f4f8;
+    --text2: #cbd5e0;
+    --text3: #718096;
+    --accent-light: #1e3a5f;
+    --green-bg: #052e16;
+    --yellow-bg: #1c1500;
+    --red-bg: #1c0505;
+    --emergency-bg: #2d0707;
+    --card-shadow: 0 1px 3px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.25);
+    --card-shadow-hover: 0 4px 12px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.35);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background 0.3s, color 0.3s;
+  }
+  /* ───── LAYOUT ───── */
+  .app { max-width: 480px; margin: 0 auto; min-height: 100vh; position: relative; background: var(--bg); }
+  .screen { display: none; flex-direction: column; min-height: 100vh; padding-bottom: var(--bottom-height); animation: fadeUp 0.35s ease; }
+  .screen.active { display: flex; }
+  @keyframes fadeUp { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: translateY(0); } }
+  /* ───── TOP NAV ───── */
+  .topnav {
+    position: sticky; top: 0; z-index: 50;
+    height: var(--nav-height);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px;
+    backdrop-filter: blur(12px);
+  }
+  .topnav-title { font-family: var(--font2); font-size: 17px; font-weight: 700; color: var(--text); }
+  .topnav-back { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text2); font-size: 18px; transition: all 0.2s; }
+  .topnav-back:hover { background: var(--accent-light); color: var(--accent); }
+  .topnav-actions { display: flex; gap: 8px; align-items: center; }
+  /* ───── BOTTOM NAV ───── */
+  .bottomnav {
+    position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 480px; z-index: 50;
+    height: var(--bottom-height);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center;
+    padding: 0 8px 6px;
+    gap: 4px;
+  }
+  .nav-item {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 8px 4px; border-radius: var(--radius-xs); cursor: pointer;
+    transition: all 0.2s; color: var(--text3); border: none; background: transparent;
+  }
+  .nav-item.active { color: var(--accent); }
+  .nav-item span { font-size: 9.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+  .nav-item svg { width: 22px; height: 22px; }
+  /* ───── CARDS ───── */
+  .card {
+    background: var(--surface); border-radius: var(--radius);
+    box-shadow: var(--card-shadow); padding: 20px;
+    transition: box-shadow 0.2s, transform 0.2s;
+  }
+  .card:hover { box-shadow: var(--card-shadow-hover); }
+  /* ───── BUTTONS ───── */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 24px; border-radius: var(--radius-sm); font-family: var(--font);
+    font-size: 15px; font-weight: 700; cursor: pointer; border: none;
+    transition: all 0.2s; text-decoration: none; width: 100%;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
+  .btn-emergency { background: var(--emergency); color: #fff; font-size: 17px; padding: 18px 24px; border-radius: var(--radius-sm); }
+  .btn-emergency:hover { background: #991b1b; }
+  .btn-outline { background: transparent; border: 2px solid var(--border); color: var(--text); }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+  .btn-green { background: var(--green); color: #fff; }
+  .btn-green:hover { background: #15803d; }
+  .btn-sm { padding: 9px 16px; font-size: 13px; font-weight: 600; width: auto; border-radius: var(--radius-xs); }
+  /* ───── BADGES ───── */
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .badge-low { background: var(--green-bg); color: var(--green); }
+  .badge-medium { background: var(--yellow-bg); color: var(--yellow); }
+  .badge-high { background: var(--red-bg); color: var(--red); }
+  /* ───── INPUTS ───── */
+  .input-wrap { position: relative; width: 100%; }
+  .input {
+    width: 100%; padding: 14px 16px; border-radius: var(--radius-sm);
+    border: 1.5px solid var(--border); background: var(--surface2);
+    font-family: var(--font); font-size: 15px; color: var(--text);
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  textarea.input { resize: vertical; min-height: 100px; }
+  /* ───── SECTION LABEL ───── */
+  .section-label { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text3); margin-bottom: 10px; }
+  /* ───── DISCLAIMER ───── */
+  .disclaimer {
+    background: var(--yellow-bg); border: 1px solid #fde68a; border-radius: var(--radius-sm);
+    padding: 12px 16px; font-size: 12px; line-height: 1.6; color: var(--yellow);
+    display: flex; gap: 8px;
+  }
+  .disclaimer-emergency { background: var(--emergency-bg); border-color: #fca5a5; color: var(--emergency); }
+  /* ───── CONTENT PADDING ───── */
+  .content { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: ONBOARDING
+  ───────────────────────────────────────────────────────────────── */
+  .onboard-hero {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 40px 28px 24px; text-align: center;
+    background: linear-gradient(160deg, #eff6ff 0%, #e0f2fe 60%, #f0fdf4 100%);
+    min-height: 100vh;
+    position: relative; overflow: hidden;
+  }
+  [data-theme="dark"] .onboard-hero {
+    background: linear-gradient(160deg, #0f1b2d 0%, #0c1a2e 60%, #0a1f0f 100%);
+  }
+  .onboard-hero::before {
+    content: ''; position: absolute; top: -80px; right: -80px;
+    width: 280px; height: 280px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(37,99,235,0.12) 0%, transparent 70%);
+  }
+  .onboard-hero::after {
+    content: ''; position: absolute; bottom: -60px; left: -60px;
+    width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 70%);
+  }
+  .logo-mark {
+    width: 90px; height: 90px; border-radius: 28px;
+    background: linear-gradient(135deg, #2563eb, #0891b2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 40px; margin-bottom: 28px; box-shadow: 0 8px 32px rgba(37,99,235,0.3);
+    position: relative; z-index: 1;
+  }
+  .onboard-title {
+    font-family: var(--font2); font-size: 32px; font-weight: 700; color: var(--text);
+    line-height: 1.1; margin-bottom: 10px; position: relative; z-index: 1;
+  }
+  .onboard-title span { color: var(--accent); }
+  .onboard-sub { font-size: 15px; color: var(--text2); line-height: 1.6; margin-bottom: 32px; max-width: 320px; position: relative; z-index: 1; }
+  .lang-pills { display: flex; gap: 8px; margin-bottom: 28px; position: relative; z-index: 1; }
+  .lang-pill {
+    padding: 7px 18px; border-radius: 99px; border: 1.5px solid var(--border);
+    background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; color: var(--text2);
+  }
+  .lang-pill.active, .lang-pill:hover { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .onboard-btns { width: 100%; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 1; }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: HOME DASHBOARD
+  ───────────────────────────────────────────────────────────────── */
+  .home-header {
+    background: linear-gradient(135deg, #1e40af, #0891b2);
+    padding: 24px 20px 32px; color: #fff; position: relative; overflow: hidden;
+  }
+  [data-theme="dark"] .home-header { background: linear-gradient(135deg, #1e3a5f, #0c4a6e); }
+  .home-header::after {
+    content: ''; position: absolute; right: -30px; top: -30px;
+    width: 160px; height: 160px; border-radius: 50%;
+    background: rgba(255,255,255,0.07);
+  }
+  .home-header::before {
+    content: ''; position: absolute; right: 40px; bottom: -50px;
+    width: 120px; height: 120px; border-radius: 50%;
+    background: rgba(255,255,255,0.05);
+  }
+  .home-greeting { font-size: 13px; opacity: 0.8; font-weight: 500; margin-bottom: 4px; }
+  .home-name { font-family: var(--font2); font-size: 22px; font-weight: 700; margin-bottom: 20px; }
+  .cta-symptom {
+    background: rgba(255,255,255,0.18); backdrop-filter: blur(8px);
+    border: 1.5px solid rgba(255,255,255,0.3); border-radius: var(--radius-sm);
+    padding: 16px 20px; display: flex; align-items: center; gap: 14px;
+    cursor: pointer; transition: all 0.2s; color: #fff;
+  }
+  .cta-symptom:hover { background: rgba(255,255,255,0.25); transform: translateY(-1px); }
+  .cta-symptom-icon { width: 46px; height: 46px; border-radius: 14px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+  .cta-symptom-text strong { display: block; font-size: 15px; font-weight: 700; }
+  .cta-symptom-text span { font-size: 12px; opacity: 0.8; }
+  .grid-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 20px; }
+  .grid-card {
+    background: var(--surface); border-radius: var(--radius);
+    box-shadow: var(--card-shadow); padding: 18px 16px;
+    cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; gap: 10px;
+    border: 1.5px solid var(--border);
+  }
+  .grid-card:hover { box-shadow: var(--card-shadow-hover); transform: translateY(-2px); border-color: var(--accent); }
+  .grid-card.emergency-card { background: var(--emergency-bg); border-color: #fca5a5; }
+  .grid-card.emergency-card:hover { border-color: var(--emergency); }
+  .grid-card-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .grid-card-title { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.3; }
+  .grid-card-sub { font-size: 11px; color: var(--text3); }
+  /* Health Tip strip */
+  .tip-strip { margin: 0 20px; background: linear-gradient(135deg, #f0fdf4, #dcfce7); border: 1px solid #86efac; border-radius: var(--radius-sm); padding: 14px 16px; display: flex; gap: 12px; align-items: center; cursor: pointer; }
+  [data-theme="dark"] .tip-strip { background: linear-gradient(135deg, #052e16, #14532d); border-color: #16a34a; }
+  .tip-strip-icon { font-size: 22px; }
+  .tip-strip-text strong { display: block; font-size: 13px; font-weight: 700; color: var(--green); }
+  .tip-strip-text span { font-size: 12px; color: var(--text2); }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: AI SYMPTOM ANALYZER
+  ───────────────────────────────────────────────────────────────── */
+  .analyzer-input-area { background: var(--surface); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--card-shadow); }
+  .mic-btn {
+    width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--border);
+    background: var(--surface2); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 20px; flex-shrink: 0; transition: all 0.2s; color: var(--text2);
+  }
+  .mic-btn:hover, .mic-btn.recording { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+  .mic-btn.recording { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{box-shadow: 0 0 0 0 rgba(220,38,38,0.3);} 50%{box-shadow: 0 0 0 10px rgba(220,38,38,0);} }
+  .symptom-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    background: var(--accent-light); color: var(--accent); cursor: pointer;
+    border: 1.5px solid transparent; transition: all 0.15s;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip.selected { background: var(--accent); color: #fff; }
+  /* Result card */
+  .result-card { border-radius: var(--radius); padding: 22px; box-shadow: var(--card-shadow); }
+  .result-card.low { background: var(--green-bg); border: 1.5px solid #86efac; }
+  .result-card.medium { background: var(--yellow-bg); border: 1.5px solid #fde68a; }
+  .result-card.high { background: var(--red-bg); border: 1.5px solid #fca5a5; }
+  .result-category { font-family: var(--font2); font-size: 18px; font-weight: 700; margin: 10px 0 8px; }
+  .result-advice { font-size: 14px; line-height: 1.7; color: var(--text2); }
+  .actions-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .action-item { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--text2); line-height: 1.5; }
+  .action-item::before { content: '→'; color: var(--accent); font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: EMERGENCY
+  ───────────────────────────────────────────────────────────────── */
+  .emergency-banner {
+    background: var(--emergency); color: #fff; padding: 20px;
+    display: flex; align-items: center; gap: 14px;
+    animation: emergencyPulse 2s infinite;
+  }
+  @keyframes emergencyPulse { 0%,100%{opacity:1;} 50%{opacity:0.85;} }
+  .emergency-banner-icon { font-size: 36px; animation: shake 0.5s infinite; }
+  @keyframes shake { 0%,100%{transform:rotate(0);} 25%{transform:rotate(-8deg);} 75%{transform:rotate(8deg);} }
+  .emergency-banner-title { font-family: var(--font2); font-size: 20px; font-weight: 800; }
+  .emergency-banner-sub { font-size: 13px; opacity: 0.9; }
+  .hospital-card {
+    background: var(--surface); border-radius: var(--radius); padding: 18px;
+    box-shadow: var(--card-shadow); border: 2px solid var(--red); display: flex; gap: 14px;
+  }
+  .hospital-icon { width: 50px; height: 50px; border-radius: 14px; background: var(--red-bg); display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
+  .hospital-info { flex: 1; }
+  .hospital-name { font-weight: 700; font-size: 15px; margin-bottom: 3px; }
+  .hospital-meta { font-size: 12px; color: var(--text3); }
+  .hospital-btns { display: flex; gap: 8px; margin-top: 12px; }
+  .contact-list { display: flex; flex-direction: column; gap: 8px; }
+  .contact-row {
+    background: var(--surface); border-radius: var(--radius-sm); padding: 14px 16px;
+    display: flex; align-items: center; gap: 12px; box-shadow: var(--card-shadow);
+    border: 1.5px solid var(--border); cursor: pointer; transition: all 0.2s;
+  }
+  .contact-row:hover { border-color: var(--accent); }
+  .contact-avatar { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .contact-name { font-weight: 600; font-size: 14px; }
+  .contact-sub { font-size: 12px; color: var(--text3); }
+  .contact-call { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; background: var(--green-bg); display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--green); }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: HEALTH TRACKER
+  ───────────────────────────────────────────────────────────────── */
+  .tracker-tabs { display: flex; gap: 0; background: var(--surface2); border-radius: var(--radius-sm); padding: 4px; margin-bottom: 4px; }
+  .tracker-tab { flex: 1; padding: 9px; text-align: center; font-size: 13px; font-weight: 600; border-radius: var(--radius-xs); cursor: pointer; transition: all 0.2s; color: var(--text3); }
+  .tracker-tab.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+  .metric-row { display: flex; gap: 12px; }
+  .metric-card {
+    flex: 1; background: var(--surface); border-radius: var(--radius-sm);
+    padding: 16px; box-shadow: var(--card-shadow); text-align: center;
+  }
+  .metric-val { font-family: var(--font2); font-size: 28px; font-weight: 700; color: var(--accent); }
+  .metric-unit { font-size: 11px; color: var(--text3); font-weight: 600; }
+  .metric-label { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .log-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .log-item:last-child { border-bottom: none; }
+  .log-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-light); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+  .log-label { font-size: 14px; font-weight: 600; flex: 1; }
+  .log-value { font-size: 14px; color: var(--text2); }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper-btn { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface2); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; font-weight: 700; color: var(--text2); transition: all 0.15s; }
+  .stepper-btn:hover { background: var(--accent-light); color: var(--accent); border-color: var(--accent); }
+  .stepper-val { font-family: var(--font2); font-size: 18px; font-weight: 700; min-width: 28px; text-align: center; }
+  .insight-card { background: linear-gradient(135deg, #eff6ff, #e0f2fe); border: 1px solid #bae6fd; border-radius: var(--radius-sm); padding: 16px; }
+  [data-theme="dark"] .insight-card { background: linear-gradient(135deg, #0c1a2e, #0c2233); border-color: #0369a1; }
+  .insight-title { font-size: 13px; font-weight: 800; color: var(--accent2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .insight-text { font-size: 14px; color: var(--text2); line-height: 1.6; }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: HEALTH PROFILE
+  ───────────────────────────────────────────────────────────────── */
+  .profile-avatar-ring {
+    width: 80px; height: 80px; border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb, #0891b2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px; margin: 0 auto 16px;
+    box-shadow: 0 4px 20px rgba(37,99,235,0.3);
+  }
+  .tag-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag {
+    padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tag-active { background: var(--green-bg); color: var(--green); }
+  .tag-resolved { background: var(--surface2); color: var(--text3); }
+  .tag-add { background: var(--accent-light); color: var(--accent); cursor: pointer; border: 1.5px dashed var(--accent); }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: DOCTOR DIRECTORY
+  ───────────────────────────────────────────────────────────────── */
+  .doctor-card {
+    background: var(--surface); border-radius: var(--radius-sm); padding: 16px;
+    box-shadow: var(--card-shadow); border: 1.5px solid var(--border);
+    display: flex; align-items: center; gap: 14px; transition: all 0.2s;
+  }
+  .doctor-card:hover { border-color: var(--accent); box-shadow: var(--card-shadow-hover); }
+  .spec-icon { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+  .spec-name { font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+  .doctor-name { font-size: 12px; color: var(--text3); margin-bottom: 6px; }
+  .doctor-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .dtag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--accent-light); color: var(--accent); }
+  .dtag.green { background: var(--green-bg); color: var(--green); }
+  .call-btn {
+    margin-left: auto; padding: 9px 16px; border-radius: 99px;
+    background: var(--green); color: #fff; font-size: 13px; font-weight: 700;
+    border: none; cursor: pointer; display: flex; align-items: center; gap: 5px;
+    transition: all 0.2s; flex-shrink: 0; text-decoration: none;
+  }
+  .call-btn:hover { background: #15803d; transform: scale(1.03); }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: SETTINGS
+  ───────────────────────────────────────────────────────────────── */
+  .settings-row {
+    background: var(--surface); border-radius: var(--radius-sm); padding: 16px 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: var(--card-shadow); cursor: pointer; transition: all 0.2s;
+  }
+  .settings-row:hover { box-shadow: var(--card-shadow-hover); }
+  .settings-label { font-size: 14px; font-weight: 600; }
+  .settings-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+  .toggle {
+    width: 48px; height: 26px; border-radius: 99px; background: var(--border);
+    position: relative; cursor: pointer; transition: background 0.2s;
+  }
+  .toggle.on { background: var(--accent); }
+  .toggle::after {
+    content: ''; position: absolute; top: 3px; left: 3px;
+    width: 20px; height: 20px; border-radius: 50%; background: #fff;
+    transition: transform 0.2s; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+  .toggle.on::after { transform: translateX(22px); }
+  .faq-item { background: var(--surface); border-radius: var(--radius-sm); overflow: hidden; box-shadow: var(--card-shadow); }
+  .faq-q { padding: 16px 18px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+  .faq-q:hover { background: var(--surface2); }
+  .faq-a { padding: 0 18px 16px; font-size: 13px; line-height: 1.7; color: var(--text2); display: none; }
+  .faq-a.open { display: block; }
+  /* ─────────────────────────────────────────────────────────────────
+     SCREEN: PRESCRIPTIONS & ORDERS
+  ───────────────────────────────────────────────────────────────── */
+  .rx-card {
+    background: var(--surface); border-radius: var(--radius); padding: 18px;
+    box-shadow: var(--card-shadow); border: 2px solid var(--accent-light);
+    cursor: pointer; transition: all 0.2s;
+  }
+  .rx-card:hover { border-color: var(--accent); box-shadow: var(--card-shadow-hover); }
+  .rx-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .rx-doctor { font-weight: 700; font-size: 15px; }
+  .rx-date { font-size: 12px; color: var(--text3); }
+  .rx-med-list { display: flex; flex-direction: column; gap: 8px; }
+  .rx-med-row { display: flex; align-items: center; gap: 10px; background: var(--surface2); border-radius: var(--radius-xs); padding: 10px 12px; }
+  .rx-med-name { font-weight: 600; font-size: 14px; flex: 1; }
+  .rx-med-meta { font-size: 11px; color: var(--text3); }
+  .order-status-badge { padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+  .status-placed { background: #fef3c7; color: #d97706; }
+  .status-processing { background: #dbeafe; color: #2563eb; }
+  .status-delivered { background: #d1fae5; color: #16a34a; }
+  .step-progress { display: flex; gap: 0; margin: 16px 0; }
+  .step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
+  .step:not(:last-child)::after { content:''; position:absolute; top:14px; left:50%; width:100%; height:2px; background: var(--border); z-index:0; }
+  .step.done:not(:last-child)::after { background: var(--green); }
+  .step-circle { width:28px; height:28px; border-radius:50%; background:var(--border); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:var(--text3); position:relative; z-index:1; }
+  .step.done .step-circle { background: var(--green); color:#fff; }
+  .step.active .step-circle { background: var(--accent); color:#fff; }
+  .step-label { font-size:10px; font-weight:600; color:var(--text3); text-align:center; }
+  .step.done .step-label, .step.active .step-label { color:var(--text2); }
+  /* ─────────────────────────────────────────────────────────────────
+     PHARMACY SELECT
+  ───────────────────────────────────────────────────────────────── */
+  .pharmacy-option {
+    background: var(--surface); border-radius: var(--radius-sm); padding: 16px;
+    border: 2px solid var(--border); cursor: pointer; transition: all 0.2s;
+    display: flex; gap: 12px; align-items: center;
+  }
+  .pharmacy-option:hover, .pharmacy-option.selected { border-color: var(--accent); background: var(--accent-light); }
+  /* ─────────────────────────────────────────────────────────────────
+     TOAST
+  ───────────────────────────────────────────────────────────────── */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+    max-width: 440px; width: calc(100% - 40px);
+    background: var(--text); color: var(--surface);
+    border-radius: var(--radius-sm); padding: 14px 18px;
+    font-size: 14px; font-weight: 500; z-index: 999;
+    opacity: 0; transition: all 0.3s;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* ─────────────────────────────────────────────────────────────────
+     LOADING SPINNER
+  ───────────────────────────────────────────────────────────────── */
+  .spinner-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 999; display: none; }
+  .spinner { width: 52px; height: 52px; border: 4px solid rgba(255,255,255,0.2); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* ─────────────────────────────────────────────────────────────────
+     MISC HELPERS
+  ───────────────────────────────────────────────────────────────── */
+  .divider { height: 1px; background: var(--border); margin: 4px 0; }
+  .text-center { text-align: center; }
+  .text-sm { font-size: 13px; }
+  .text-xs { font-size: 11px; }
+  .font-bold { font-weight: 700; }
+  .text-muted { color: var(--text3); }
+  .text-accent { color: var(--accent); }
+  .text-green { color: var(--green); }
+  .text-red { color: var(--red); }
+  .flex { display: flex; }
+  .flex-col { flex-direction: column; }
+  .items-center { align-items: center; }
+  .justify-between { justify-content: space-between; }
+  .gap-8 { gap: 8px; }
+  .gap-12 { gap: 12px; }
+  .mb-4 { margin-bottom: 4px; }
+  .mb-8 { margin-bottom: 8px; }
+  .mb-16 { margin-bottom: 16px; }
+  .mt-8 { margin-top: 8px; }
+  select.input { appearance: none; }
+  .emergency-screen-bg { background: linear-gradient(180deg, #fee2e2 0%, var(--bg) 40%); }
+  [data-theme="dark"] .emergency-screen-bg { background: linear-gradient(180deg, #2d0707 0%, var(--bg) 40%); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  @keyframes skeletonPulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+  /* Map placeholder */
+  .map-placeholder {
+    background: linear-gradient(135deg, #e0f2fe, #eff6ff);
+    border-radius: var(--radius-sm); height: 160px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; color: var(--text3);
+    border: 1.5px solid var(--border); font-size: 13px; overflow: hidden; position: relative;
+  }
+  [data-theme="dark"] .map-placeholder { background: linear-gradient(135deg, #0c2233, #0f1b2d); }
+  .map-placeholder::before { content:'🗺️'; font-size: 36px; }
+  .map-dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 4px rgba(220,38,38,0.2); top: 60px; left: 50%; }
+  .map-dot2 { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.2); top: 90px; left: 60%; }
+
+  /* ─── LIVE MAP ─── */
+  #emergency-map {
+    width: 100%; height: 240px; border-radius: var(--radius-sm);
+    border: 2px solid var(--border); overflow: hidden; position: relative; z-index: 1;
+    box-shadow: var(--card-shadow);
+  }
+  .map-loading {
+    width: 100%; height: 240px; border-radius: var(--radius-sm);
+    background: linear-gradient(135deg,#e0f2fe,#eff6ff);
+    border: 2px solid var(--border); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; position: relative;
+  }
+  [data-theme="dark"] .map-loading { background: linear-gradient(135deg,#0c2233,#0f1b2d); }
+  .map-loading-spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  .map-loading-text { font-size: 13px; color: var(--text3); font-weight: 600; }
+
+  /* Location bar */
+  .location-bar {
+    background: var(--surface); border-radius: var(--radius-sm); padding: 12px 16px;
+    display: flex; align-items: center; gap: 12px; box-shadow: var(--card-shadow);
+    border: 1.5px solid var(--border);
+  }
+  .location-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(22,163,74,0.2); flex-shrink: 0; animation: locPulse 2s infinite; }
+  @keyframes locPulse { 0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,0.3);} 50%{box-shadow:0 0 0 8px rgba(22,163,74,0);} }
+  .location-dot.denied { background: var(--red); box-shadow: 0 0 0 4px rgba(220,38,38,0.2); animation: none; }
+  .location-dot.pending { background: var(--yellow); animation: locPulse 1s infinite; }
+  .location-text { flex: 1; font-size: 13px; font-weight: 600; }
+  .location-sub { font-size: 11px; color: var(--text3); font-weight: 400; }
+  .location-refresh { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface2); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; transition: all 0.2s; flex-shrink: 0; }
+  .location-refresh:hover { background: var(--accent-light); border-color: var(--accent); }
+
+  /* Manual location input area */
+  .manual-location-area { background: var(--yellow-bg); border: 1.5px solid #fde68a; border-radius: var(--radius-sm); padding: 14px 16px; }
+  [data-theme="dark"] .manual-location-area { background: var(--yellow-bg); border-color: #92400e; }
+
+  /* Hospital result cards */
+  .hosp-card {
+    background: var(--surface); border-radius: var(--radius); padding: 16px;
+    box-shadow: var(--card-shadow); border: 1.5px solid var(--border);
+    transition: all 0.2s; cursor: pointer; display: flex; gap: 14px; align-items: flex-start;
+  }
+  .hosp-card:hover { border-color: var(--accent); box-shadow: var(--card-shadow-hover); }
+  .hosp-card.nearest { border-color: var(--red); border-width: 2px; }
+  .hosp-card.nearest .hosp-rank { background: var(--red); color: #fff; }
+  .hosp-rank { width: 28px; height: 28px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex-shrink: 0; color: var(--text3); }
+  .hosp-name { font-weight: 700; font-size: 14px; margin-bottom: 3px; }
+  .hosp-type { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; display: inline-flex; margin-bottom: 5px; }
+  .hosp-type.hospital { background: #fef2f2; color: var(--red); }
+  .hosp-type.clinic { background: #eff6ff; color: var(--accent); }
+  .hosp-type.pharmacy { background: #f0fdf4; color: var(--green); }
+  .hosp-dist { font-size: 12px; color: var(--text3); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .hosp-dist span { display: flex; align-items: center; gap: 3px; }
+  .hosp-btns { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap; }
+
+  /* Filter tabs for place types */
+  .place-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .place-tab { padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 700; border: 1.5px solid var(--border); background: var(--surface); color: var(--text3); cursor: pointer; transition: all 0.15s; }
+  .place-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* Offline banner */
+  .offline-banner { background: #fef3c7; border: 1.5px solid #fde68a; border-radius: var(--radius-sm); padding: 12px 16px; display: flex; gap: 10px; align-items: center; font-size: 13px; color: #92400e; }
+  [data-theme="dark"] .offline-banner { background: #1c1500; border-color: #78350f; color: #fcd34d; }
+
+  /* Leaflet popup override */
+  .leaflet-popup-content-wrapper { border-radius: 10px !important; font-family: var(--font) !important; box-shadow: 0 4px 20px rgba(0,0,0,0.18) !important; }
+  .leaflet-popup-content { font-size: 13px !important; line-height: 1.5 !important; margin: 10px 14px !important; }
+  .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 3px; }
+  .popup-meta { color: #718096; font-size: 12px; }
+  .popup-btn { display: inline-block; margin-top: 8px; padding: 6px 14px; background: #2563eb; color: #fff; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: ONBOARDING
+══════════════════════════════════════════════════════════ -->
+<div class="screen active" id="screen-onboard">
+  <div class="onboard-hero">
+    <div class="logo-mark">🏥</div>
+    <h1 class="onboard-title">Campus<span>Triage</span></h1>
+    <p class="onboard-sub">Your AI-powered health & triage assistant for hostel students. Quick guidance. Smart support. Always there.</p>
+    <div class="lang-pills">
+      <div class="lang-pill active" onclick="selectLang(this)">English</div>
+      <div class="lang-pill" onclick="selectLang(this)">हिंदी</div>
+      <div class="lang-pill" onclick="selectLang(this)">తెలుగు</div>
+    </div>
+    <div style="background:rgba(217,119,6,0.1);border:1px solid rgba(217,119,6,0.3);border-radius:10px;padding:11px 14px;font-size:11.5px;line-height:1.6;color:#b45309;margin-bottom:24px;text-align:left;width:100%">
+      ⚠️ <strong>Disclaimer:</strong> CampusTriage is for preliminary guidance only and does NOT replace professional medical advice, diagnosis, or treatment. In an emergency, always contact a doctor or go to the nearest hospital.
+    </div>
+    <div class="onboard-btns">
+      <button class="btn btn-primary" onclick="goTo('home')">Sign Up / Login</button>
+      <button class="btn btn-outline" onclick="goTo('home')">Continue Anonymously →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: HOME DASHBOARD
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-home">
+  <div class="home-header">
+    <div class="home-greeting">Good morning 👋</div>
+    <div class="home-name">Alex (Campus Hostel)</div>
+    <div class="cta-symptom" onclick="goTo('analyzer')">
+      <div class="cta-symptom-icon">🩺</div>
+      <div class="cta-symptom-text">
+        <strong>Describe your symptoms</strong>
+        <span>Tap to start · Voice or Text</span>
+      </div>
+      <div style="margin-left:auto;font-size:20px;opacity:0.7">→</div>
+    </div>
+  </div>
+
+  <div class="grid-cards">
+    <div class="grid-card emergency-card" onclick="goTo('emergency')">
+      <div class="grid-card-icon" style="background:#fee2e2">🚨</div>
+      <div class="grid-card-title">Emergency</div>
+      <div class="grid-card-sub">Nearest hospitals & contacts</div>
+    </div>
+    <div class="grid-card" onclick="goTo('tracker')">
+      <div class="grid-card-icon" style="background:#f0fdf4">📊</div>
+      <div class="grid-card-title">Health Tracker</div>
+      <div class="grid-card-sub">Sleep, food, water & more</div>
+    </div>
+    <div class="grid-card" onclick="goTo('profile')">
+      <div class="grid-card-icon" style="background:#eff6ff">👤</div>
+      <div class="grid-card-title">Health Profile</div>
+      <div class="grid-card-sub">Allergies & conditions</div>
+    </div>
+    <div class="grid-card" onclick="goTo('doctors')">
+      <div class="grid-card-icon" style="background:#fdf4ff">👨‍⚕️</div>
+      <div class="grid-card-title">Doctor Directory</div>
+      <div class="grid-card-sub">Specialization-wise contacts</div>
+    </div>
+    <div class="grid-card" onclick="goTo('prescriptions')">
+      <div class="grid-card-icon" style="background:#ecfdf5">💊</div>
+      <div class="grid-card-title">Prescriptions</div>
+      <div class="grid-card-sub">View & order medicines</div>
+    </div>
+    <div class="grid-card" onclick="goTo('settings')">
+      <div class="grid-card-icon" style="background:#f8fafc">⚙️</div>
+      <div class="grid-card-title">Settings & FAQ</div>
+      <div class="grid-card-sub">Theme, language & help</div>
+    </div>
+  </div>
+
+  <div class="tip-strip" onclick="showToast('💡 Tip: Drink 8 glasses of water daily to stay hydrated!')">
+    <div class="tip-strip-icon">💡</div>
+    <div class="tip-strip-text">
+      <strong>Health Tip of the Day</strong>
+      <span>Stay hydrated — aim for 8 glasses daily</span>
+    </div>
+    <div style="margin-left:auto;font-size:16px;color:var(--green)">→</div>
+  </div>
+
+  <div style="height: 8px"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: AI SYMPTOM ANALYZER
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-analyzer">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">🩺 Symptom Analyzer</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div class="disclaimer">
+      ⚠️ This tool provides preliminary guidance only. It does NOT diagnose conditions. In an emergency, seek medical help immediately.
+    </div>
+    <div class="analyzer-input-area">
+      <div class="section-label">Describe your symptoms</div>
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <textarea class="input" id="symptom-input" placeholder="e.g. I have a headache and mild fever since yesterday..." style="flex:1"></textarea>
+        <button class="mic-btn" id="mic-btn" onclick="toggleMic()" title="Voice input">🎤</button>
+      </div>
+      <div>
+        <div class="section-label" style="margin-bottom:8px">Quick select</div>
+        <div class="symptom-chips" id="quick-chips">
+          <div class="chip" onclick="addChip(this,'Headache')">Headache</div>
+          <div class="chip" onclick="addChip(this,'Fever')">Fever</div>
+          <div class="chip" onclick="addChip(this,'Cough')">Cough</div>
+          <div class="chip" onclick="addChip(this,'Sore throat')">Sore throat</div>
+          <div class="chip" onclick="addChip(this,'Nausea')">Nausea</div>
+          <div class="chip" onclick="addChip(this,'Body ache')">Body ache</div>
+          <div class="chip" onclick="addChip(this,'Stomach pain')">Stomach pain</div>
+          <div class="chip" onclick="addChip(this,'Dizziness')">Dizziness</div>
+          <div class="chip" onclick="addChip(this,'Fatigue')">Fatigue</div>
+          <div class="chip" onclick="addChip(this,'Skin rash')">Skin rash</div>
+          <div class="chip" onclick="addChip(this,'Eye irritation')">Eye irritation</div>
+          <div class="chip" onclick="addChip(this,'Back pain')">Back pain</div>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="analyzeSymptoms()">Analyze Symptoms →</button>
+    </div>
+
+    <div id="result-area" style="display:none;flex-direction:column;gap:14px">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: EMERGENCY (FULL MAP INTEGRATION)
+══════════════════════════════════════════════════════════ -->
+<div class="screen emergency-screen-bg" id="screen-emergency">
+  <div class="emergency-banner">
+    <div class="emergency-banner-icon">🚨</div>
+    <div style="flex:1">
+      <div class="emergency-banner-title">EMERGENCY SUPPORT</div>
+      <div class="emergency-banner-sub">Live location · Nearest hospitals · Emergency contacts</div>
+    </div>
+    <button onclick="refreshLocation()" style="background:rgba(255,255,255,0.2);border:1.5px solid rgba(255,255,255,0.4);color:#fff;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">📍 Refresh</button>
+  </div>
+
+  <div class="content">
+
+    <!-- CRITICAL NOTICE -->
+    <div class="disclaimer disclaimer-emergency">
+      🚨 In a life-threatening emergency, do NOT wait. Call 112 immediately or go to the nearest hospital. This map is for navigation only and does NOT provide medical advice.
+    </div>
+
+    <!-- LOCATION STATUS BAR -->
+    <div class="location-bar" id="location-bar">
+      <div class="location-dot pending" id="loc-dot"></div>
+      <div style="flex:1">
+        <div class="location-text" id="loc-text">Detecting your location…</div>
+        <div id="loc-sub" style="font-size:11px;color:var(--text3)">Please allow location access</div>
+      </div>
+      <button class="location-refresh" onclick="refreshLocation()" title="Retry location">🔄</button>
+    </div>
+
+    <!-- MANUAL LOCATION (shown when denied) -->
+    <div class="manual-location-area" id="manual-loc-area" style="display:none">
+      <div style="font-size:13px;font-weight:700;color:#92400e;margin-bottom:8px">📍 Location access denied — Enter manually</div>
+      <div style="display:flex;gap:8px">
+        <input class="input" id="manual-loc-input" placeholder="City name or pincode (e.g. Chennai or 600001)" style="flex:1;padding:10px 14px;font-size:13px">
+        <button class="btn btn-primary btn-sm" onclick="useManualLocation()" style="white-space:nowrap">Search</button>
+      </div>
+    </div>
+
+    <!-- OFFLINE WARNING -->
+    <div class="offline-banner" id="offline-banner" style="display:none">
+      📡 You appear to be offline. Showing last saved hospital data.
+    </div>
+
+    <!-- LIVE MAP -->
+    <div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div class="section-label" style="margin-bottom:0">Live Map</div>
+        <div class="place-tabs" id="place-type-tabs">
+          <div class="place-tab active" onclick="filterPlaceType(this,'all')">All</div>
+          <div class="place-tab" onclick="filterPlaceType(this,'hospital')">🏥 Hospitals</div>
+          <div class="place-tab" onclick="filterPlaceType(this,'clinic')">🏨 Clinics</div>
+          <div class="place-tab" onclick="filterPlaceType(this,'pharmacy')">💊 Pharmacies</div>
+        </div>
+      </div>
+      <div id="map-loading" class="map-loading">
+        <div class="map-loading-spinner"></div>
+        <div class="map-loading-text">Loading map…</div>
+      </div>
+      <div id="emergency-map" style="display:none"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:5px;text-align:center">
+        🗺️ Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" style="color:var(--accent)">OpenStreetMap</a> contributors
+      </div>
+    </div>
+
+    <!-- NEAREST FACILITIES LIST -->
+    <div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div class="section-label" style="margin-bottom:0">Nearby Facilities</div>
+        <span id="facilities-count" style="font-size:11px;color:var(--text3)"></span>
+      </div>
+      <div id="hospitals-list" style="display:flex;flex-direction:column;gap:10px">
+        <!-- Skeleton loaders -->
+        <div style="background:var(--surface);border-radius:var(--radius);padding:18px;animation:skeletonPulse 1.5s infinite" id="skel1">
+          <div style="height:14px;background:var(--border);border-radius:6px;width:60%;margin-bottom:8px"></div>
+          <div style="height:10px;background:var(--border);border-radius:6px;width:40%"></div>
+        </div>
+        <div style="background:var(--surface);border-radius:var(--radius);padding:18px;animation:skeletonPulse 1.5s infinite 0.3s" id="skel2">
+          <div style="height:14px;background:var(--border);border-radius:6px;width:70%;margin-bottom:8px"></div>
+          <div style="height:10px;background:var(--border);border-radius:6px;width:35%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EMERGENCY CONTACTS -->
+    <div>
+      <div class="section-label">Emergency Contacts</div>
+      <div class="contact-list">
+        <div class="contact-row" onclick="window.location.href='tel:112'">
+          <div class="contact-avatar" style="background:#fee2e2">🆘</div>
+          <div><div class="contact-name">National Emergency</div><div class="contact-sub">112 · All emergencies · Free</div></div>
+          <a href="tel:112" class="contact-call" onclick="event.stopPropagation()">📞</a>
+        </div>
+        <div class="contact-row" onclick="window.location.href='tel:102'">
+          <div class="contact-avatar" style="background:#fef2f2">🚑</div>
+          <div><div class="contact-name">Ambulance</div><div class="contact-sub">102 · Free ambulance service</div></div>
+          <a href="tel:102" class="contact-call" onclick="event.stopPropagation()">📞</a>
+        </div>
+        <div class="contact-row" onclick="callContact('Campus Ambulance','1800-XXX-0001')">
+          <div class="contact-avatar" style="background:#fff7ed">🏫</div>
+          <div><div class="contact-name">Campus Ambulance</div><div class="contact-sub">1800-XXX-0001 · 24x7</div></div>
+          <div class="contact-call">📞</div>
+        </div>
+        <div class="contact-row" onclick="callContact('Hostel Warden','9XXXXXXXX1')">
+          <div class="contact-avatar" style="background:#fef3c7">🏠</div>
+          <div><div class="contact-name">Hostel Warden</div><div class="contact-sub">9XXXXXXXX1 · Day only</div></div>
+          <div class="contact-call">📞</div>
+        </div>
+        <div class="contact-row" onclick="callContact('Campus Security','9XXXXXXXX2')">
+          <div class="contact-avatar" style="background:#f0fdf4">🛡️</div>
+          <div><div class="contact-name">Campus Security</div><div class="contact-sub">9XXXXXXXX2 · 24x7</div></div>
+          <div class="contact-call">📞</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FIRST AID -->
+    <div>
+      <div class="section-label">Quick First Aid</div>
+      <div class="card">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="font-size:20px;flex-shrink:0">🩸</span>
+            <div><strong style="font-size:13px">Bleeding:</strong> <span style="font-size:13px;color:var(--text2)">Apply firm pressure with clean cloth. Elevate the limb above heart level.</span></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="font-size:20px;flex-shrink:0">🔥</span>
+            <div><strong style="font-size:13px">Burns:</strong> <span style="font-size:13px;color:var(--text2)">Cool with running water for 10 min. Do not apply ice or butter.</span></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="font-size:20px;flex-shrink:0">😵</span>
+            <div><strong style="font-size:13px">Fainting:</strong> <span style="font-size:13px;color:var(--text2)">Lay flat. Raise legs. Loosen tight clothing. Call for help if unconscious.</span></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="font-size:20px;flex-shrink:0">💊</span>
+            <div><strong style="font-size:13px">Choking:</strong> <span style="font-size:13px;color:var(--text2)">Encourage coughing. Give 5 back blows. Call 112 if unresolved.</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-outline" onclick="goTo('doctors')">👨‍⚕️ View Doctor Directory →</button>
+    <div style="height:4px"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: HEALTH TRACKER
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-tracker">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">📊 Health Tracker</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div class="tracker-tabs">
+      <div class="tracker-tab active" onclick="switchTab(this,'daily')">Today</div>
+      <div class="tracker-tab" onclick="switchTab(this,'weekly')">This Week</div>
+      <div class="tracker-tab" onclick="switchTab(this,'insights')">Insights</div>
+    </div>
+
+    <div id="tab-daily">
+      <div class="metric-row">
+        <div class="metric-card">
+          <div class="metric-val" id="sleep-val">7</div>
+          <div class="metric-unit">hrs</div>
+          <div class="metric-label">😴 Sleep</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val" id="water-val">5</div>
+          <div class="metric-unit">glasses</div>
+          <div class="metric-label">💧 Water</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val" id="meals-val">2</div>
+          <div class="metric-unit">meals</div>
+          <div class="metric-label">🍽️ Food</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-label">Log Today's Metrics</div>
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div class="log-item">
+            <div class="log-icon">😴</div>
+            <div class="log-label">Sleep Hours</div>
+            <div class="stepper">
+              <div class="stepper-btn" onclick="adjust('sleep',-1)">−</div>
+              <div class="stepper-val" id="sleep-adj">7</div>
+              <div class="stepper-btn" onclick="adjust('sleep',1)">+</div>
+            </div>
+          </div>
+          <div class="log-item">
+            <div class="log-icon">💧</div>
+            <div class="log-label">Water Glasses</div>
+            <div class="stepper">
+              <div class="stepper-btn" onclick="adjust('water',-1)">−</div>
+              <div class="stepper-val" id="water-adj">5</div>
+              <div class="stepper-btn" onclick="adjust('water',1)">+</div>
+            </div>
+          </div>
+          <div class="log-item">
+            <div class="log-icon">🍽️</div>
+            <div class="log-label">Meals</div>
+            <div class="stepper">
+              <div class="stepper-btn" onclick="adjust('meals',-1)">−</div>
+              <div class="stepper-val" id="meals-adj">2</div>
+              <div class="stepper-btn" onclick="adjust('meals',1)">+</div>
+            </div>
+          </div>
+          <div class="log-item" style="border:none">
+            <div class="log-icon">💊</div>
+            <div class="log-label">OTC Medicines</div>
+            <input class="input" style="width:150px;padding:8px 12px;font-size:13px" placeholder="e.g. Paracetamol">
+          </div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:12px" onclick="saveLog()">Save Today's Log ✓</button>
+      </div>
+    </div>
+
+    <div id="tab-weekly" style="display:none">
+      <div class="insight-card">
+        <div class="insight-title">📈 Weekly Health Snapshot</div>
+        <div class="insight-text">You slept an average of <strong>6.8 hours</strong> this week. Water intake was slightly below recommended — averaging <strong>5.5 glasses/day</strong>. You logged meals consistently on <strong>5 of 7 days</strong>.</div>
+      </div>
+      <div class="card">
+        <div class="section-label">Weekly Averages</div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:14px">😴 Sleep</span>
+            <span style="font-weight:700;color:var(--yellow)">6.8 hrs avg</span>
+          </div>
+          <div style="height:8px;background:var(--surface2);border-radius:99px;overflow:hidden">
+            <div style="height:100%;width:68%;background:linear-gradient(90deg,#2563eb,#0891b2);border-radius:99px"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:14px">💧 Water</span>
+            <span style="font-weight:700;color:var(--red)">5.5 glasses avg</span>
+          </div>
+          <div style="height:8px;background:var(--surface2);border-radius:99px;overflow:hidden">
+            <div style="height:100%;width:55%;background:linear-gradient(90deg,#0ea5e9,#38bdf8);border-radius:99px"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:14px">🍽️ Meals</span>
+            <span style="font-weight:700;color:var(--green)">Good 5/7 days</span>
+          </div>
+          <div style="height:8px;background:var(--surface2);border-radius:99px;overflow:hidden">
+            <div style="height:100%;width:78%;background:linear-gradient(90deg,#16a34a,#22c55e);border-radius:99px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-insights" style="display:none;display:none">
+      <div class="insight-card">
+        <div class="insight-title">🥗 Recommended Track</div>
+        <div class="insight-text"><strong>Gastric-friendly food track</strong> — Based on your logged symptoms (nausea, stomach pain), we suggest light meals: khichdi, curd rice, idli. Avoid spicy or oily food. Stay hydrated.</div>
+      </div>
+      <div class="card">
+        <div class="section-label">Lifestyle Tips</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:13px;display:flex;gap:8px"><span>🌙</span><span>Try sleeping by 11 PM — 7–8 hours is ideal for recovery.</span></div>
+          <div style="font-size:13px;display:flex;gap:8px"><span>🚶</span><span>A 15-minute walk daily can reduce fatigue and improve mood.</span></div>
+          <div style="font-size:13px;display:flex;gap:8px"><span>🍌</span><span>Eat potassium-rich food (banana, coconut water) if you feel dizzy.</span></div>
+          <div style="font-size:13px;display:flex;gap:8px"><span>📵</span><span>Limit screen time 1 hour before bed for better sleep quality.</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: HEALTH PROFILE
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-profile">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">👤 Health Profile</span>
+    <button class="topnav-back" onclick="showToast('✏️ Edit mode coming soon!')">✏️</button>
+  </div>
+  <div class="content">
+    <div style="text-align:center;padding:8px 0 4px">
+      <div class="profile-avatar-ring">👤</div>
+      <div style="font-family:var(--font2);font-size:20px;font-weight:700">Alex Kumar</div>
+      <div style="font-size:13px;color:var(--text3);margin-top:3px">2nd Year · Room 204 · Block B</div>
+      <div style="font-size:12px;color:var(--text3)">alex@campus.edu</div>
+    </div>
+
+    <div class="card">
+      <div class="section-label">Ongoing Conditions</div>
+      <div class="tag-list">
+        <div class="tag tag-active">🤧 Allergic Rhinitis <span style="opacity:0.6">Active</span></div>
+        <div class="tag tag-active">🤢 Acid Reflux <span style="opacity:0.6">Active</span></div>
+        <div class="tag tag-resolved">🦷 Dental Pain <span style="opacity:0.6">Resolved</span></div>
+        <div class="tag tag-add" onclick="showToast('➕ Add condition – coming soon!')">+ Add</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-label">Allergies</div>
+      <div class="tag-list">
+        <div class="tag tag-active">⚠️ Penicillin</div>
+        <div class="tag tag-active">⚠️ Dust mites</div>
+        <div class="tag tag-add" onclick="showToast('➕ Add allergy – coming soon!')">+ Add</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-label">Regular OTC Medicines</div>
+      <div class="tag-list">
+        <div class="tag" style="background:var(--surface2)">💊 Antacid (as needed)</div>
+        <div class="tag" style="background:var(--surface2)">💊 Cetirizine (seasonal)</div>
+        <div class="tag tag-add" onclick="showToast('➕ Add medicine – coming soon!')">+ Add</div>
+      </div>
+    </div>
+
+    <div class="disclaimer">
+      ℹ️ Your health profile is used only for triage guidance and lifestyle tips — not as a formal medical record. Keep it updated for better personalized suggestions.
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: DOCTOR DIRECTORY
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-doctors">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">👨‍⚕️ Doctor Directory</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div class="disclaimer">
+      ℹ️ Each specialization shows one primary doctor contact for quick access. In a life-threatening emergency, always use emergency services or go to the nearest hospital.
+    </div>
+
+    <div class="input-wrap">
+      <input class="input" id="doctor-search" type="text" placeholder="🔍 Search specialization or doctor..." oninput="filterDoctors(this.value)">
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap" id="spec-filters">
+      <div class="chip selected" onclick="filterSpec(this,'all')">All</div>
+      <div class="chip" onclick="filterSpec(this,'campus')">Campus</div>
+      <div class="chip" onclick="filterSpec(this,'24x7')">24x7</div>
+      <div class="chip" onclick="filterSpec(this,'external')">External</div>
+    </div>
+
+    <div id="doctor-list" style="display:flex;flex-direction:column;gap:10px">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: PRESCRIPTIONS
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-prescriptions">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">💊 Prescriptions</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div class="disclaimer">
+      ℹ️ Only medicines prescribed by a doctor through CampusTriage can be ordered via this flow.
+    </div>
+
+    <div class="section-label">Active Prescriptions</div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="rx-card" onclick="goTo('order')">
+        <div class="rx-header">
+          <div>
+            <div class="rx-doctor">Dr. Meena Sharma</div>
+            <div style="font-size:12px;color:var(--text3)">General Physician · Campus Health Centre</div>
+          </div>
+          <div style="text-align:right">
+            <div class="rx-date">24 Mar 2026</div>
+            <div class="badge badge-low" style="margin-top:4px">Active</div>
+          </div>
+        </div>
+        <div class="rx-med-list">
+          <div class="rx-med-row">
+            <span style="font-size:18px">💊</span>
+            <div style="flex:1"><div class="rx-med-name">Paracetamol 500mg</div><div class="rx-med-meta">1–0–1 · 5 days</div></div>
+          </div>
+          <div class="rx-med-row">
+            <span style="font-size:18px">💊</span>
+            <div style="flex:1"><div class="rx-med-name">Cetirizine 10mg</div><div class="rx-med-meta">0–0–1 · 7 days</div></div>
+          </div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:14px" onclick="event.stopPropagation();goTo('order')">📦 Order Medicines from Pharmacy</button>
+      </div>
+    </div>
+
+    <div class="section-label" style="margin-top:4px">Past Prescriptions</div>
+    <div class="rx-card" style="border-color:var(--border);opacity:0.7">
+      <div class="rx-header">
+        <div>
+          <div class="rx-doctor">Dr. Raj Patel</div>
+          <div style="font-size:12px;color:var(--text3)">Gastroenterology</div>
+        </div>
+        <div style="text-align:right">
+          <div class="rx-date">10 Feb 2026</div>
+          <div class="badge" style="background:var(--surface2);color:var(--text3);margin-top:4px">Completed</div>
+        </div>
+      </div>
+      <div class="rx-med-list">
+        <div class="rx-med-row">
+          <span style="font-size:18px">💊</span>
+          <div style="flex:1"><div class="rx-med-name">Pantoprazole 40mg</div><div class="rx-med-meta">1–0–0 · 14 days</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: ORDER MEDICINES
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-order">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">📦 Order Medicines</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div style="background:var(--surface);border-radius:var(--radius-sm);padding:14px 16px;box-shadow:var(--card-shadow);border-left:4px solid var(--accent)">
+      <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:4px">PRESCRIPTION #RX-2026-0324</div>
+      <div style="font-size:14px;font-weight:600">Dr. Meena Sharma</div>
+      <div style="font-size:12px;color:var(--text3)">Issued: 24 March 2026</div>
+    </div>
+
+    <div class="step-progress">
+      <div class="step done"><div class="step-circle">✓</div><div class="step-label">Rx<br>Verified</div></div>
+      <div class="step active"><div class="step-circle">2</div><div class="step-label">Select<br>Pharmacy</div></div>
+      <div class="step"><div class="step-circle">3</div><div class="step-label">Review<br>Medicines</div></div>
+      <div class="step"><div class="step-circle">4</div><div class="step-label">Checkout</div></div>
+    </div>
+
+    <div>
+      <div class="section-label">Step 1 – Select Pharmacy</div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="pharmacy-option selected" onclick="selectPharmacy(this)">
+          <div style="font-size:24px">🏪</div>
+          <div style="flex:1">
+            <div style="font-weight:700;font-size:14px">Campus Medplus</div>
+            <div style="font-size:12px;color:var(--text3)">Near Block A · 0.3 km · 9AM–9PM</div>
+            <div style="font-size:12px;color:var(--green);font-weight:600">✓ All medicines available · Delivery: ₹0</div>
+          </div>
+        </div>
+        <div class="pharmacy-option" onclick="selectPharmacy(this)">
+          <div style="font-size:24px">🏥</div>
+          <div style="flex:1">
+            <div style="font-weight:700;font-size:14px">Apollo Pharmacy</div>
+            <div style="font-size:12px;color:var(--text3)">Main Gate · 0.8 km · 8AM–10PM</div>
+            <div style="font-size:12px;color:var(--yellow);font-weight:600">⚠ 1 medicine may be unavailable</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Step 2 – Medicines in Order</div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="card" style="padding:16px">
+          <div class="disclaimer" style="margin-bottom:14px;font-size:11.5px">
+            💊 Medicines in this order are based on a prescription issued by a doctor through CampusTriage. Do not change dosage or stop medicines without consulting the doctor. Misuse of medicines can be harmful.
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span style="font-size:20px">💊</span>
+              <div style="flex:1">
+                <div style="font-weight:700;font-size:14px">Paracetamol 500mg</div>
+                <div style="font-size:12px;color:var(--text3)">1–0–1 · 5 days = 10 tablets</div>
+                <div style="font-size:12px;color:var(--green)">₹18 · In Stock ✓</div>
+              </div>
+              <div class="stepper">
+                <div class="stepper-btn" onclick="adjustQty('p1',-1)">−</div>
+                <div class="stepper-val" id="qty-p1">10</div>
+                <div class="stepper-btn" onclick="adjustQty('p1',1)">+</div>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <div style="display:flex;align-items:center;gap:12px">
+              <span style="font-size:20px">💊</span>
+              <div style="flex:1">
+                <div style="font-weight:700;font-size:14px">Cetirizine 10mg</div>
+                <div style="font-size:12px;color:var(--text3)">0–0–1 · 7 days = 7 tablets</div>
+                <div style="font-size:12px;color:var(--green)">₹35 · In Stock ✓</div>
+              </div>
+              <div class="stepper">
+                <div class="stepper-btn" onclick="adjustQty('c1',-1)">−</div>
+                <div class="stepper-val" id="qty-c1">7</div>
+                <div class="stepper-btn" onclick="adjustQty('c1',1)">+</div>
+              </div>
+            </div>
+          </div>
+          <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:13px;color:var(--text2);cursor:pointer">
+            <input type="checkbox" style="margin-top:2px">
+            Allow alternate / generic brand if original is unavailable ⚠️
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Step 3 – Delivery</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <label style="display:flex;gap:10px;align-items:center;background:var(--surface);padding:14px;border-radius:var(--radius-sm);border:2px solid var(--accent);cursor:pointer">
+          <input type="radio" name="delivery" checked style="accent-color:var(--accent)">
+          <div><div style="font-weight:600;font-size:14px">🏠 Deliver to Hostel Room</div><div style="font-size:12px;color:var(--text3)">Block B, Room 204 · Est. 30 min</div></div>
+        </label>
+        <label style="display:flex;gap:10px;align-items:center;background:var(--surface);padding:14px;border-radius:var(--radius-sm);border:1.5px solid var(--border);cursor:pointer">
+          <input type="radio" name="delivery" style="accent-color:var(--accent)">
+          <div><div style="font-weight:600;font-size:14px">🏪 Pick Up at Pharmacy</div><div style="font-size:12px;color:var(--text3)">Campus Medplus · Ready in 10 min</div></div>
+        </label>
+      </div>
+    </div>
+
+    <div class="card" style="background:var(--surface2)">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:14px">Paracetamol 500mg × 10</span><span style="font-weight:600">₹18</span></div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:12px"><span style="font-size:14px">Cetirizine 10mg × 7</span><span style="font-weight:600">₹35</span></div>
+      <div class="divider"></div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px"><span style="font-weight:700">Total</span><span style="font-family:var(--font2);font-size:18px;font-weight:700;color:var(--accent)">₹53</span></div>
+    </div>
+
+    <button class="btn btn-primary" onclick="placeOrder()">✅ Place Order · ₹53</button>
+    <p style="font-size:11px;color:var(--text3);text-align:center">Mock payment for demonstration. No real transaction will occur.</p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: ORDER HISTORY
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-orders">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">🚀 My Orders</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div style="display:flex;flex-direction:column;gap:10px" id="orders-list">
+      <div class="card" style="cursor:pointer" onclick="showToast('📦 Order ORD-2026-0001: Out for Delivery · Est. 15 min')">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+          <div><div style="font-weight:700">ORD-2026-0001</div><div style="font-size:12px;color:var(--text3)">24 Mar 2026</div></div>
+          <span class="order-status-badge status-processing">Out for Delivery</span>
+        </div>
+        <div style="font-size:13px;color:var(--text2)">Campus Medplus · Dr. Meena Sharma</div>
+        <div style="font-size:13px;font-weight:600;margin-top:4px">Paracetamol 500mg + Cetirizine 10mg</div>
+        <div class="step-progress" style="margin:14px 0 0">
+          <div class="step done"><div class="step-circle">✓</div><div class="step-label">Placed</div></div>
+          <div class="step done"><div class="step-circle">✓</div><div class="step-label">Confirmed</div></div>
+          <div class="step active"><div class="step-circle">🚴</div><div class="step-label">En Route</div></div>
+          <div class="step"><div class="step-circle">4</div><div class="step-label">Delivered</div></div>
+        </div>
+      </div>
+
+      <div class="card" style="opacity:0.7">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+          <div><div style="font-weight:700">ORD-2026-0002</div><div style="font-size:12px;color:var(--text3)">10 Feb 2026</div></div>
+          <span class="order-status-badge status-delivered">Delivered</span>
+        </div>
+        <div style="font-size:13px;color:var(--text2)">Apollo Pharmacy · Dr. Raj Patel</div>
+        <div style="font-size:13px;font-weight:600;margin-top:4px">Pantoprazole 40mg</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SCREEN: SETTINGS
+══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-settings">
+  <div class="topnav">
+    <button class="topnav-back" onclick="goBack()">←</button>
+    <span class="topnav-title">⚙️ Settings & FAQ</span>
+    <div style="width:38px"></div>
+  </div>
+  <div class="content">
+    <div class="section-label">Preferences</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="settings-row" onclick="toggleTheme()">
+        <div><div class="settings-label">🌙 Dark Mode</div><div class="settings-sub">Switch between light and dark theme</div></div>
+        <div class="toggle" id="theme-toggle"></div>
+      </div>
+      <div class="settings-row">
+        <div><div class="settings-label">🌐 Language</div><div class="settings-sub">App display language</div></div>
+        <select class="input" style="width:110px;padding:8px 12px;font-size:13px" onchange="showToast('🌐 Language updated!')">
+          <option>English</option>
+          <option>हिंदी</option>
+          <option>తెలుగు</option>
+        </select>
+      </div>
+      <div class="settings-row" onclick="showToast('🔔 Notification settings – coming soon!')">
+        <div><div class="settings-label">🔔 Notifications</div><div class="settings-sub">Health reminders & order alerts</div></div>
+        <div class="toggle on"></div>
+      </div>
+    </div>
+
+    <div class="section-label">Account</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="settings-row" onclick="showToast('🔒 Privacy & data settings – coming soon!')">
+        <div class="settings-label">🔒 Privacy & Data</div>
+        <span style="color:var(--text3)">→</span>
+      </div>
+      <div class="settings-row" style="background:var(--red-bg)" onclick="clearData()">
+        <div><div class="settings-label" style="color:var(--red)">🗑️ Clear My Data</div><div class="settings-sub">Remove all local health data</div></div>
+        <span style="color:var(--red)">→</span>
+      </div>
+    </div>
+
+    <div class="section-label">Frequently Asked Questions</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)"><span>Is CampusTriage a replacement for a doctor?</span><span>+</span></div>
+        <div class="faq-a">No. CampusTriage is a triage assistant that helps you decide what to do when unwell. It does not diagnose conditions or prescribe treatments. Always consult a qualified doctor for medical advice.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)"><span>How do I use the symptom analyzer?</span><span>+</span></div>
+        <div class="faq-a">Tap "Describe your symptoms" on the home screen. Type or use voice to describe how you're feeling. Quick-select chips help you add common symptoms. The AI will check for red flags first, then provide severity and next-step guidance.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)"><span>When should I go to the hospital immediately?</span><span>+</span></div>
+        <div class="faq-a">Go immediately if you experience: chest pain, breathing difficulty, high fever above 103°F, fainting, severe bleeding, or any sudden serious symptom. The app will also show an Emergency screen if such symptoms are detected.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)"><span>Can I order medicines without a prescription?</span><span>+</span></div>
+        <div class="faq-a">No. Only medicines from prescriptions issued through a doctor consultation inside CampusTriage can be ordered. This ensures safety and correct dosage guidance.</div>
+      </div>
+    </div>
+
+    <div style="text-align:center;padding:20px 0 4px">
+      <div style="font-family:var(--font2);font-weight:700;color:var(--accent);font-size:16px">🏥 CampusTriage</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:4px">v1.0.0 · AI-Powered Health Assistant</div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6">For feedback or support, contact:<br>campustriage@campus.edu</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     BOTTOM NAVIGATION
+══════════════════════════════════════════════════════════ -->
+<nav class="bottomnav" id="bottomnav">
+  <button class="nav-item active" id="nav-home" onclick="navTo('home')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    <span>Home</span>
+  </button>
+  <button class="nav-item" id="nav-analyzer" onclick="navTo('analyzer')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+    <span>Triage</span>
+  </button>
+  <button class="nav-item" id="nav-emergency" onclick="navTo('emergency')" style="color:var(--red)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <span>SOS</span>
+  </button>
+  <button class="nav-item" id="nav-doctors" onclick="navTo('doctors')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    <span>Doctors</span>
+  </button>
+  <button class="nav-item" id="nav-settings" onclick="navTo('settings')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Settings</span>
+  </button>
+</nav>
+
+<!-- TOAST -->
+<div class="toast" id="toast"><span id="toast-msg"></span></div>
+
+<!-- SPINNER -->
+<div class="spinner-overlay" id="spinner"><div class="spinner"></div></div>
+
+</div><!-- /app -->
+
+<script>
+// ════════════════════════════════════════════════════════════
+// DATA
+// ════════════════════════════════════════════════════════════
+const DOCTORS = [
+  { spec: 'General Physician', icon: '👨‍⚕️', name: 'Dr. Meena Sharma', phone: '+91-9XXXXXXX01', tags: ['Campus', '24x7'], primary: true, filter: ['campus','24x7'] },
+  { spec: 'Cardiology', icon: '❤️', name: 'Dr. Anil Verma', phone: '+91-9XXXXXXX02', tags: ['External'], primary: true, filter: ['external'] },
+  { spec: 'Pulmonology', icon: '🫁', name: 'Dr. Sunita Rao', phone: '+91-9XXXXXXX03', tags: ['External', '24x7'], primary: true, filter: ['external','24x7'] },
+  { spec: 'Neurology', icon: '🧠', name: 'Dr. Kiran Mehta', phone: '+91-9XXXXXXX04', tags: ['External'], primary: true, filter: ['external'] },
+  { spec: 'Psychiatry', icon: '🧘', name: 'Dr. Pooja Das', phone: '+91-9XXXXXXX05', tags: ['Campus', 'Counselling'], primary: true, filter: ['campus'] },
+  { spec: 'Dermatology', icon: '🌿', name: 'Dr. Ravi Kumar', phone: '+91-9XXXXXXX06', tags: ['Campus'], primary: true, filter: ['campus'] },
+  { spec: 'Orthopedics', icon: '🦴', name: 'Dr. Suresh Nair', phone: '+91-9XXXXXXX07', tags: ['External'], primary: true, filter: ['external'] },
+  { spec: 'Obstetrics & Gynecology', icon: '👶', name: 'Dr. Lakshmi Iyer', phone: '+91-9XXXXXXX08', tags: ['Campus', '24x7'], primary: true, filter: ['campus','24x7'] },
+  { spec: 'Gastroenterology', icon: '🫀', name: 'Dr. Raj Patel', phone: '+91-9XXXXXXX09', tags: ['External'], primary: true, filter: ['external'] },
+  { spec: 'ENT (Ear-Nose-Throat)', icon: '👂', name: 'Dr. Neha Singh', phone: '+91-9XXXXXXX10', tags: ['Campus'], primary: true, filter: ['campus'] },
+  { spec: 'Ophthalmology', icon: '👁️', name: 'Dr. Arun Pillai', phone: '+91-9XXXXXXX11', tags: ['External'], primary: true, filter: ['external'] },
+  { spec: 'Pediatrics', icon: '🧒', name: 'Dr. Kavitha Reddy', phone: '+91-9XXXXXXX12', tags: ['Campus'], primary: true, filter: ['campus'] },
+];
+
+const iconBgs = ['#eff6ff','#fef2f2','#f0fdf4','#fdf4ff','#fffbeb','#ecfdf5','#f0f9ff','#faf5ff','#fff7ed','#f0fdf4','#eff6ff','#fef2f2'];
+
+// Mock hospital data — used when Overpass/nominatim fails or offline
+// Seeded relative to a given lat/lng with slight offsets
+function buildMockHospitals(lat, lng) {
+  return [
+    { name: 'City General Hospital', type: 'hospital', lat: lat+0.008, lng: lng+0.004, phone: '044-28193100', dist: null, open: '24x7' },
+    { name: 'Apollo Clinic', type: 'clinic', lat: lat-0.006, lng: lng+0.009, phone: '044-23456789', dist: null, open: '8AM–10PM' },
+    { name: 'Govt. Medical College Hospital', type: 'hospital', lat: lat+0.014, lng: lng-0.007, phone: '044-23450081', dist: null, open: '24x7' },
+    { name: 'MedPlus Pharmacy', type: 'pharmacy', lat: lat-0.003, lng: lng-0.005, phone: '1800-102-0983', dist: null, open: '8AM–11PM' },
+    { name: 'Fortis Emergency Centre', type: 'hospital', lat: lat+0.021, lng: lng+0.015, phone: '044-66621234', dist: null, open: '24x7' },
+    { name: 'Community Health Centre', type: 'clinic', lat: lat-0.011, lng: lng-0.014, phone: '044-23001122', dist: null, open: '9AM–6PM' },
+    { name: 'Apollo Pharmacy', type: 'pharmacy', lat: lat+0.005, lng: lng-0.011, phone: '1800-419-0011', dist: null, open: '7AM–10PM' },
+  ];
+}
+
+// ════════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════════
+let currentScreen = 'onboard';
+let prevScreen = null;
+let trackerVals = { sleep: 7, water: 5, meals: 2 };
+let orderQtys = { p1: 10, c1: 7 };
+let isDark = false;
+
+// Location & Map state
+let leafletMap = null;
+let userMarker = null;
+let facilityMarkers = [];
+let userLat = null;
+let userLng = null;
+let allFacilities = [];
+let activePlaceType = 'all';
+let locationState = 'idle'; // idle | loading | granted | denied | manual
+let mapInitialized = false;
+
+// ════════════════════════════════════════════════════════════
+// NAVIGATION
+// ════════════════════════════════════════════════════════════
+const noNavScreens = ['onboard'];
+
+function goTo(id) {
+  prevScreen = currentScreen;
+  showScreen(id);
+}
+function goBack() {
+  if (prevScreen) showScreen(prevScreen);
+  else showScreen('home');
+}
+function navTo(id) {
+  prevScreen = currentScreen;
+  showScreen(id);
+  updateNavActive(id);
+}
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById('screen-' + id);
+  if (el) { el.classList.add('active'); currentScreen = id; }
+  const nav = document.getElementById('bottomnav');
+  nav.style.display = noNavScreens.includes(id) ? 'none' : 'flex';
+  updateNavActive(id);
+  window.scrollTo(0, 0);
+  if (id === 'doctors') renderDoctors(DOCTORS);
+  if (id === 'emergency') initEmergencyScreen();
+}
+function updateNavActive(id) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const el = document.getElementById('nav-' + id);
+  if (el) el.classList.add('active');
+}
+
+// ════════════════════════════════════════════════════════════
+// ONBOARDING
+// ════════════════════════════════════════════════════════════
+function selectLang(el) {
+  document.querySelectorAll('.lang-pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  showToast('🌐 Language set to ' + el.textContent);
+}
+
+// ════════════════════════════════════════════════════════════
+// ══ LOCATION & MAP SYSTEM ══
+// ════════════════════════════════════════════════════════════
+
+function initEmergencyScreen() {
+  // Check offline
+  if (!navigator.onLine) {
+    showOfflineBanner();
+    loadFromCache();
+    return;
+  }
+  // If we already have location, just refresh the view
+  if (userLat && userLng && mapInitialized) {
+    updateMapView();
+    return;
+  }
+  requestLocation();
+}
+
+function requestLocation() {
+  setLocState('loading');
+  if (!navigator.geolocation) {
+    setLocState('denied');
+    showManualInput();
+    useFallbackLocation();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(onLocationSuccess, onLocationError, {
+    enableHighAccuracy: true, timeout: 10000, maximumAge: 30000
+  });
+}
+
+function refreshLocation() {
+  if (!navigator.onLine) { showToast('📡 No internet connection.'); return; }
+  mapInitialized = false;
+  // Reset map
+  if (leafletMap) { leafletMap.remove(); leafletMap = null; userMarker = null; facilityMarkers = []; }
+  document.getElementById('emergency-map').style.display = 'none';
+  document.getElementById('map-loading').style.display = 'flex';
+  requestLocation();
+}
+
+function onLocationSuccess(pos) {
+  userLat = pos.coords.latitude;
+  userLng = pos.coords.longitude;
+  setLocState('granted');
+  hideManualInput();
+  // Cache
+  localStorage.setItem('ct-last-lat', userLat);
+  localStorage.setItem('ct-last-lng', userLng);
+  reverseGeocode(userLat, userLng);
+  fetchNearbyFacilities(userLat, userLng);
+}
+
+function onLocationError(err) {
+  setLocState('denied');
+  showManualInput();
+  // Try cache first
+  const cachedLat = parseFloat(localStorage.getItem('ct-last-lat'));
+  const cachedLng = parseFloat(localStorage.getItem('ct-last-lng'));
+  if (cachedLat && cachedLng) {
+    userLat = cachedLat;
+    userLng = cachedLng;
+    showToast('📍 Using last known location');
+    const cached = loadFromCache();
+    if (!cached) fetchNearbyFacilities(userLat, userLng);
+    reverseGeocode(userLat, userLng);
+  } else {
+    useFallbackLocation();
+  }
+}
+
+function useFallbackLocation() {
+  // Default: Chennai, India
+  userLat = 13.0827;
+  userLng = 80.2707;
+  setLocText('Chennai, India (default)', 'Location access denied — enter your city above');
+  fetchNearbyFacilities(userLat, userLng);
+}
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lng=${lng}&format=json`, {
+      headers: { 'Accept-Language': 'en' }
+    });
+    const data = await res.json();
+    const city = data.address?.city || data.address?.town || data.address?.village || data.address?.state || 'Your Location';
+    const road = data.address?.road || data.address?.suburb || '';
+    setLocText(city + (road ? ` · ${road}` : ''), `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+  } catch {
+    setLocText(`Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`, 'Location detected');
+  }
+}
+
+async function fetchNearbyFacilities(lat, lng) {
+  showSkeletons();
+  let facilities = [];
+  try {
+    // Overpass API for hospitals/clinics/pharmacies within 3km
+    const radius = 3000;
+    const query = `
+      [out:json][timeout:15];
+      (
+        node["amenity"="hospital"](around:${radius},${lat},${lng});
+        way["amenity"="hospital"](around:${radius},${lat},${lng});
+        node["amenity"="clinic"](around:${radius},${lat},${lng});
+        node["amenity"="pharmacy"](around:${radius},${lat},${lng});
+        node["healthcare"="hospital"](around:${radius},${lat},${lng});
+        node["healthcare"="clinic"](around:${radius},${lat},${lng});
+      );
+      out center;
+    `.trim();
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+    });
+    const data = await res.json();
+    facilities = (data.elements || []).map(el => {
+      const elLat = el.lat || el.center?.lat;
+      const elLng = el.lon || el.center?.lon;
+      if (!elLat || !elLng) return null;
+      const amenity = el.tags?.amenity || el.tags?.healthcare || 'hospital';
+      return {
+        name: el.tags?.name || el.tags?.['name:en'] || 'Medical Facility',
+        type: amenity === 'pharmacy' ? 'pharmacy' : (amenity === 'clinic' ? 'clinic' : 'hospital'),
+        lat: elLat,
+        lng: elLng,
+        phone: el.tags?.phone || el.tags?.['contact:phone'] || null,
+        open: el.tags?.opening_hours || null,
+        dist: null
+      };
+    }).filter(Boolean);
+  } catch(e) {
+    console.warn('Overpass failed, using mock data', e);
+  }
+
+  // Fall back to mock if too few results
+  if (facilities.length < 3) {
+    facilities = [...facilities, ...buildMockHospitals(lat, lng)];
+  }
+
+  // Deduplicate by proximity (~50m)
+  facilities = deduplicateFacilities(facilities);
+
+  // Compute distances & sort
+  facilities.forEach(f => {
+    f.dist = haversine(lat, lng, f.lat, f.lng);
+  });
+  facilities.sort((a, b) => a.dist - b.dist);
+  allFacilities = facilities.slice(0, 10);
+
+  // Cache for offline
+  localStorage.setItem('ct-hospitals', JSON.stringify(allFacilities));
+  localStorage.setItem('ct-hospitals-ts', Date.now());
+
+  renderFacilities(allFacilities);
+  initMap(lat, lng, allFacilities);
+}
+
+function deduplicateFacilities(list) {
+  const out = [];
+  list.forEach(f => {
+    const dup = out.some(x => Math.abs(x.lat - f.lat) < 0.0005 && Math.abs(x.lng - f.lng) < 0.0005);
+    if (!dup) out.push(f);
+  });
+  return out;
+}
+
+function loadFromCache() {
+  const raw = localStorage.getItem('ct-hospitals');
+  const ts = localStorage.getItem('ct-hospitals-ts');
+  if (!raw) return false;
+  try {
+    allFacilities = JSON.parse(raw);
+    const age = Date.now() - parseInt(ts || 0);
+    const ageStr = age < 3600000 ? 'just now' : Math.round(age / 3600000) + 'h ago';
+    showToast(`📦 Loaded cached data (${ageStr})`);
+    renderFacilities(allFacilities);
+    const lat = parseFloat(localStorage.getItem('ct-last-lat')) || 13.0827;
+    const lng = parseFloat(localStorage.getItem('ct-last-lng')) || 80.2707;
+    userLat = lat; userLng = lng;
+    initMap(lat, lng, allFacilities);
+    return true;
+  } catch { return false; }
+}
+
+// ─── MAP ───
+function initMap(lat, lng, facilities) {
+  const mapEl = document.getElementById('emergency-map');
+  const loadEl = document.getElementById('map-loading');
+
+  if (leafletMap) { leafletMap.remove(); leafletMap = null; }
+  facilityMarkers = [];
+
+  mapEl.style.display = 'block';
+  loadEl.style.display = 'none';
+
+  leafletMap = L.map('emergency-map', { zoomControl: true, attributionControl: false }).setView([lat, lng], 14);
+
+  // Tile layer
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  }).addTo(leafletMap);
+
+  // User marker (pulsing blue)
+  const userIcon = L.divIcon({
+    className: '',
+    html: `<div style="width:20px;height:20px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.25),0 2px 8px rgba(0,0,0,0.3);animation:none"></div>`,
+    iconSize: [20, 20], iconAnchor: [10, 10]
+  });
+  userMarker = L.marker([lat, lng], { icon: userIcon, zIndexOffset: 1000 })
+    .addTo(leafletMap)
+    .bindPopup('<div class="popup-title">📍 You are here</div><div class="popup-meta">Your current location</div>');
+
+  // Facility markers
+  const visible = activePlaceType === 'all' ? facilities : facilities.filter(f => f.type === activePlaceType);
+  visible.forEach((f, i) => {
+    const isNearest = i === 0;
+    const color = f.type === 'pharmacy' ? '#16a34a' : f.type === 'clinic' ? '#2563eb' : '#dc2626';
+    const emoji = f.type === 'pharmacy' ? '💊' : f.type === 'clinic' ? '🏨' : '🏥';
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="width:${isNearest?32:26}px;height:${isNearest?32:26}px;border-radius:50%;background:${color};border:${isNearest?'3px':'2px'} solid #fff;display:flex;align-items:center;justify-content:center;font-size:${isNearest?16:12}px;box-shadow:0 2px 8px rgba(0,0,0,0.3);${isNearest?'animation:markerPulse 2s infinite':''}">
+               ${emoji}</div>`,
+      iconSize: [isNearest ? 32 : 26, isNearest ? 32 : 26], iconAnchor: [isNearest ? 16 : 13, isNearest ? 16 : 13]
+    });
+    const distStr = f.dist ? `${f.dist.toFixed(1)} km · ~${estimateETA(f.dist)} min` : '';
+    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}`;
+    const popup = `
+      <div class="popup-title">${isNearest ? '⭐ Nearest: ' : ''}${f.name}</div>
+      <div class="popup-meta">${f.type.toUpperCase()}${distStr ? ' · ' + distStr : ''}</div>
+      ${f.open ? `<div class="popup-meta">⏰ ${f.open}</div>` : ''}
+      <a href="${mapsUrl}" target="_blank" class="popup-btn">📍 Get Directions</a>
+    `;
+    const m = L.marker([f.lat, f.lng], { icon }).addTo(leafletMap).bindPopup(popup);
+    if (isNearest) m.openPopup();
+    facilityMarkers.push({ marker: m, type: f.type });
+  });
+
+  mapInitialized = true;
+
+  // Fit bounds
+  try {
+    const pts = [[lat, lng], ...visible.slice(0,4).map(f => [f.lat, f.lng])];
+    leafletMap.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
+  } catch(e) {}
+}
+
+function updateMapView() {
+  if (!leafletMap) return;
+  const visible = activePlaceType === 'all' ? allFacilities : allFacilities.filter(f => f.type === activePlaceType);
+  facilityMarkers.forEach(({marker}) => leafletMap.removeLayer(marker));
+  facilityMarkers = [];
+  visible.forEach((f, i) => {
+    const color = f.type === 'pharmacy' ? '#16a34a' : f.type === 'clinic' ? '#2563eb' : '#dc2626';
+    const emoji = f.type === 'pharmacy' ? '💊' : f.type === 'clinic' ? '🏨' : '🏥';
+    const isNearest = i === 0;
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="width:${isNearest?32:26}px;height:${isNearest?32:26}px;border-radius:50%;background:${color};border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:${isNearest?16:12}px;box-shadow:0 2px 8px rgba(0,0,0,0.3)">${emoji}</div>`,
+      iconSize: [isNearest ? 32 : 26, isNearest ? 32 : 26], iconAnchor: [isNearest ? 16 : 13, isNearest ? 16 : 13]
+    });
+    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}`;
+    const popup = `<div class="popup-title">${f.name}</div><div class="popup-meta">${f.type.toUpperCase()}${f.dist ? ' · ' + f.dist.toFixed(1) + ' km' : ''}</div><a href="${mapsUrl}" target="_blank" class="popup-btn">📍 Get Directions</a>`;
+    const m = L.marker([f.lat, f.lng], { icon }).addTo(leafletMap).bindPopup(popup);
+    facilityMarkers.push({ marker: m, type: f.type });
+  });
+  renderFacilities(activePlaceType === 'all' ? allFacilities : allFacilities.filter(f => f.type === activePlaceType));
+}
+
+function filterPlaceType(el, type) {
+  activePlaceType = type;
+  document.querySelectorAll('.place-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  if (mapInitialized) updateMapView();
+}
+
+// ─── RENDER HOSPITAL CARDS ───
+function renderFacilities(list) {
+  const container = document.getElementById('hospitals-list');
+  if (!container) return;
+  const shown = activePlaceType === 'all' ? list : list.filter(f => f.type === activePlaceType);
+
+  document.getElementById('facilities-count').textContent = `${shown.length} found`;
+
+  if (!shown.length) {
+    container.innerHTML = `<div style="text-align:center;color:var(--text3);padding:28px;background:var(--surface);border-radius:var(--radius);box-shadow:var(--card-shadow)">No ${activePlaceType === 'all' ? 'facilities' : activePlaceType + 's'} found nearby.<br><span style="font-size:12px">Try expanding your search area.</span></div>`;
+    return;
+  }
+
+  container.innerHTML = shown.map((f, i) => {
+    const dist = f.dist ? f.dist.toFixed(1) : '?';
+    const eta = f.dist ? estimateETA(f.dist) : '?';
+    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}`;
+    const typeLabel = f.type === 'pharmacy' ? 'pharmacy' : f.type === 'clinic' ? 'clinic' : 'hospital';
+    const icon = f.type === 'pharmacy' ? '💊' : f.type === 'clinic' ? '🏨' : '🏥';
+    const phoneHtml = f.phone
+      ? `<a href="tel:${f.phone}" class="btn btn-green btn-sm" style="text-decoration:none;width:auto" onclick="event.stopPropagation()">📞 Call</a>`
+      : `<button class="btn btn-outline btn-sm" onclick="showToast('📞 Phone number not available in public data')">📞 Call</button>`;
+    return `
+      <div class="hosp-card ${i === 0 ? 'nearest' : ''}" onclick="flyToFacility(${f.lat},${f.lng})">
+        <div class="hosp-rank">${i === 0 ? '★' : i+1}</div>
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+            <span style="font-size:16px">${icon}</span>
+            <div class="hosp-name" style="flex:1">${f.name}</div>
+          </div>
+          <span class="hosp-type ${typeLabel}">${typeLabel.toUpperCase()}</span>
+          ${i === 0 ? '<span style="font-size:11px;font-weight:700;color:var(--red);margin-left:6px">NEAREST</span>' : ''}
+          <div class="hosp-dist">
+            <span>📍 ${dist} km</span>
+            <span>⏱ ~${eta} min</span>
+            ${f.open ? `<span>⏰ ${f.open}</span>` : ''}
+          </div>
+          <div class="hosp-btns">
+            <a href="${mapsUrl}" target="_blank" class="btn btn-primary btn-sm" style="text-decoration:none;width:auto" onclick="event.stopPropagation()">📍 Get Directions</a>
+            ${phoneHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function flyToFacility(lat, lng) {
+  if (leafletMap) {
+    leafletMap.flyTo([lat, lng], 16, { duration: 1.2 });
+    document.getElementById('emergency-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+// ─── MANUAL LOCATION ───
+async function useManualLocation() {
+  const val = document.getElementById('manual-loc-input').value.trim();
+  if (!val) { showToast('⚠️ Enter a city name or pincode'); return; }
+  showSpinner();
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(val)}&format=json&limit=1`, {
+      headers: { 'Accept-Language': 'en' }
+    });
+    const data = await res.json();
+    if (data.length) {
+      userLat = parseFloat(data[0].lat);
+      userLng = parseFloat(data[0].lon);
+      setLocText(data[0].display_name.split(',')[0], `Manual: ${val}`);
+      setLocState('granted');
+      localStorage.setItem('ct-last-lat', userLat);
+      localStorage.setItem('ct-last-lng', userLng);
+      hideSpinner();
+      if (leafletMap) { leafletMap.remove(); leafletMap = null; facilityMarkers = []; }
+      document.getElementById('emergency-map').style.display = 'none';
+      document.getElementById('map-loading').style.display = 'flex';
+      mapInitialized = false;
+      fetchNearbyFacilities(userLat, userLng);
+    } else {
+      hideSpinner();
+      showToast('⚠️ Location not found. Try a different name.');
+    }
+  } catch {
+    hideSpinner();
+    showToast('⚠️ Could not search location. Check connection.');
+  }
+}
+
+// ─── OFFLINE ───
+function showOfflineBanner() {
+  const b = document.getElementById('offline-banner');
+  if (b) b.style.display = 'flex';
+}
+
+// ─── HELPERS ───
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function estimateETA(km) {
+  // ~30 km/h in city traffic
+  return Math.max(1, Math.round(km / 30 * 60));
+}
+
+function setLocState(state) {
+  locationState = state;
+  const dot = document.getElementById('loc-dot');
+  if (!dot) return;
+  dot.className = 'location-dot';
+  if (state === 'granted') { dot.classList.add(); }
+  else if (state === 'denied') { dot.classList.add('denied'); }
+  else if (state === 'loading') { dot.classList.add('pending'); }
+  if (state === 'loading') setLocText('Detecting your location…', 'Please wait');
+  if (state === 'denied') setLocText('Location access denied', 'Enter location manually below');
+}
+
+function setLocText(main, sub) {
+  const t = document.getElementById('loc-text');
+  const s = document.getElementById('loc-sub');
+  if (t) t.textContent = main;
+  if (s) s.textContent = sub;
+}
+
+function showManualInput() {
+  const el = document.getElementById('manual-loc-area');
+  if (el) el.style.display = 'block';
+}
+function hideManualInput() {
+  const el = document.getElementById('manual-loc-area');
+  if (el) el.style.display = 'none';
+}
+
+function showSkeletons() {
+  const c = document.getElementById('hospitals-list');
+  if (!c) return;
+  c.innerHTML = `
+    <div style="background:var(--surface);border-radius:var(--radius);padding:18px;animation:skeletonPulse 1.5s infinite">
+      <div style="height:14px;background:var(--border);border-radius:6px;width:60%;margin-bottom:8px"></div>
+      <div style="height:10px;background:var(--border);border-radius:6px;width:40%"></div>
+    </div>
+    <div style="background:var(--surface);border-radius:var(--radius);padding:18px;animation:skeletonPulse 1.5s infinite 0.3s">
+      <div style="height:14px;background:var(--border);border-radius:6px;width:70%;margin-bottom:8px"></div>
+      <div style="height:10px;background:var(--border);border-radius:6px;width:35%"></div>
+    </div>
+    <div style="background:var(--surface);border-radius:var(--radius);padding:18px;animation:skeletonPulse 1.5s infinite 0.6s">
+      <div style="height:14px;background:var(--border);border-radius:6px;width:55%;margin-bottom:8px"></div>
+      <div style="height:10px;background:var(--border);border-radius:6px;width:30%"></div>
+    </div>
+  `;
+}
+
+// ════════════════════════════════════════════════════════════
+// SYMPTOM ANALYZER
+// ════════════════════════════════════════════════════════════
+const RED_FLAGS = ['chest pain','breathing difficulty','difficulty breathing','unconscious','fainting','not responding','severe bleeding','103','104','105','suicidal','mental distress','seizure','stroke','heart attack'];
+
+const SYMPTOM_RESULTS = {
+  high: {
+    level: 'high', badge: '🔴 High Severity',
+    category: 'Possible Acute Respiratory / Systemic Issue',
+    advice: 'Your symptoms suggest a potentially serious condition that warrants prompt medical attention. This is not a diagnosis, but based on the severity and combination of what you described, we recommend visiting the campus health center or a nearby hospital as soon as possible.',
+    actions: ['Visit the campus health center or nearest hospital immediately.','Do not take multiple medicines without a doctor\'s advice.','Call campus ambulance (1800-XXX-0001) if you cannot travel.','Inform your warden or a friend about your condition.']
+  },
+  medium: {
+    level: 'medium', badge: '🟡 Medium Severity',
+    category: 'Possible Viral / Common Infection',
+    advice: 'Your symptoms suggest a mild to moderate condition. While this does not appear immediately critical, it is advisable to visit the campus pharmacy or health center within today for proper evaluation.',
+    actions: ['Visit the campus pharmacy or health center today.','Rest adequately and drink plenty of fluids.','Monitor your temperature every few hours.','Avoid attending classes until symptoms improve.','Contact your doctor if symptoms worsen.']
+  },
+  low: {
+    level: 'low', badge: '🟢 Low Severity',
+    category: 'Mild Discomfort / Common Fatigue',
+    advice: 'Your symptoms appear mild and are likely related to fatigue, dehydration, or common day-to-day stress. Simple self-care measures should help you feel better.',
+    actions: ['Rest well and get at least 7–8 hours of sleep.','Drink 8+ glasses of water throughout the day.','Eat light, nutritious meals — avoid spicy or oily food.','Take OTC paracetamol for mild pain/fever if needed.','If symptoms persist beyond 48 hours, consult the health center.']
+  }
+};
+
+function addChip(el, text) {
+  el.classList.toggle('selected');
+  const input = document.getElementById('symptom-input');
+  const current = input.value.trim();
+  if (el.classList.contains('selected')) {
+    input.value = current ? current + ', ' + text : text;
+  } else {
+    input.value = current.replace(new RegExp(',?\\s*' + text, 'i'), '').trim().replace(/^,/, '').trim();
+  }
+}
+
+function toggleMic() {
+  const btn = document.getElementById('mic-btn');
+  btn.classList.toggle('recording');
+  if (btn.classList.contains('recording')) {
+    showToast('🎤 Listening… speak your symptoms');
+    setTimeout(() => {
+      btn.classList.remove('recording');
+      const input = document.getElementById('symptom-input');
+      if (!input.value) input.value = 'Headache and mild fever since morning';
+      showToast('✅ Voice input captured');
+    }, 2500);
+  }
+}
+
+function analyzeSymptoms() {
+  const input = document.getElementById('symptom-input').value.trim();
+  if (!input) { showToast('⚠️ Please describe your symptoms first.'); return; }
+  const lower = input.toLowerCase();
+  const isRedFlag = RED_FLAGS.some(r => lower.includes(r));
+  if (isRedFlag) {
+    showToast('🚨 Critical symptom detected — showing Emergency screen!');
+    setTimeout(() => goTo('emergency'), 1200);
+    return;
+  }
+  showSpinner();
+  setTimeout(() => {
+    hideSpinner();
+    let result;
+    if (lower.includes('fever') && (lower.includes('cough') || lower.includes('throat'))) result = SYMPTOM_RESULTS.medium;
+    else if (lower.includes('rash') || lower.includes('vomit') || lower.includes('severe')) result = SYMPTOM_RESULTS.high;
+    else result = SYMPTOM_RESULTS.low;
+    const area = document.getElementById('result-area');
+    area.style.display = 'flex';
+    area.innerHTML = `
+      <div class="result-card ${result.level}">
+        <div class="badge badge-${result.level}">${result.badge}</div>
+        <div class="result-category">${result.category}</div>
+        <div class="result-advice">${result.advice}</div>
+        <div class="actions-list">${result.actions.map(a => `<div class="action-item">${a}</div>`).join('')}</div>
+      </div>
+      <button class="btn btn-outline" onclick="goTo('doctors')">👨‍⚕️ Find a Doctor for This →</button>
+      ${result.level !== 'low' ? `<button class="btn btn-emergency" onclick="goTo('emergency')">🚨 View Nearest Hospitals</button>` : ''}
+    `;
+    area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 1800);
+}
+
+// ════════════════════════════════════════════════════════════
+// HEALTH TRACKER
+// ════════════════════════════════════════════════════════════
+function switchTab(el, tab) {
+  document.querySelectorAll('.tracker-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['daily','weekly','insights'].forEach(id => {
+    const el2 = document.getElementById('tab-' + id);
+    if (el2) el2.style.display = id === tab ? '' : 'none';
+  });
+}
+function adjust(key, delta) {
+  trackerVals[key] = Math.max(0, trackerVals[key] + delta);
+  document.getElementById(key + '-adj').textContent = trackerVals[key];
+  document.getElementById(key + '-val').textContent = trackerVals[key];
+}
+function saveLog() { showToast('✅ Today\'s health log saved!'); }
+function adjustQty(key, delta) {
+  orderQtys[key] = Math.max(1, orderQtys[key] + delta);
+  document.getElementById('qty-' + key).textContent = orderQtys[key];
+}
+
+// ════════════════════════════════════════════════════════════
+// DOCTOR DIRECTORY
+// ════════════════════════════════════════════════════════════
+let activeFilter = 'all';
+function renderDoctors(list) {
+  const container = document.getElementById('doctor-list');
+  if (!container) return;
+  container.innerHTML = list.map((d, i) => `
+    <div class="doctor-card">
+      <div class="spec-icon" style="background:${iconBgs[i % iconBgs.length]}">${d.icon}</div>
+      <div style="flex:1;min-width:0">
+        <div class="spec-name">${d.spec}</div>
+        <div class="doctor-name">${d.name}</div>
+        <div class="doctor-tags">${d.tags.map(t => `<span class="dtag ${t==='Campus'||t==='24x7'?'green':''}">${t}</span>`).join('')}</div>
+      </div>
+      <a href="tel:${d.phone}" class="call-btn" onclick="callDoctor('${d.name}')">📞 Call</a>
+    </div>
+  `).join('');
+  if (!list.length) container.innerHTML = '<div style="text-align:center;color:var(--text3);padding:32px">No doctors found.</div>';
+}
+function filterDoctors(query) {
+  const q = query.toLowerCase();
+  const filtered = DOCTORS.filter(d => d.spec.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
+    .filter(d => activeFilter === 'all' || d.filter.includes(activeFilter));
+  renderDoctors(filtered);
+}
+function filterSpec(el, filter) {
+  activeFilter = filter;
+  document.querySelectorAll('#spec-filters .chip').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  filterDoctors(document.getElementById('doctor-search')?.value || '');
+}
+function callDoctor(name) { showToast(`📞 Calling ${name}…`); }
+
+// ════════════════════════════════════════════════════════════
+// ORDER
+// ════════════════════════════════════════════════════════════
+function selectPharmacy(el) {
+  document.querySelectorAll('.pharmacy-option').forEach(p => p.classList.remove('selected'));
+  el.classList.add('selected');
+}
+function placeOrder() {
+  showSpinner();
+  setTimeout(() => {
+    hideSpinner();
+    showToast('✅ Order placed with Campus Medplus! Delivery in ~30 min.');
+    setTimeout(() => goTo('orders'), 1000);
+  }, 2000);
+}
+
+// ════════════════════════════════════════════════════════════
+// SETTINGS
+// ════════════════════════════════════════════════════════════
+function toggleTheme() {
+  isDark = !isDark;
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : '');
+  const toggle = document.getElementById('theme-toggle');
+  if (toggle) toggle.classList.toggle('on', isDark);
+  localStorage.setItem('ct-dark', isDark ? '1' : '0');
+  showToast(isDark ? '🌙 Dark mode enabled' : '☀️ Light mode enabled');
+}
+function clearData() {
+  if (confirm('Clear all your local health data? This cannot be undone.')) {
+    localStorage.removeItem('ct-hospitals');
+    localStorage.removeItem('ct-last-lat');
+    localStorage.removeItem('ct-last-lng');
+    showToast('🗑️ Data cleared successfully.');
+  }
+}
+function toggleFaq(el) {
+  const ans = el.nextElementSibling;
+  const isOpen = ans.classList.contains('open');
+  el.parentElement.parentElement.querySelectorAll('.faq-a').forEach(a => a.classList.remove('open'));
+  if (!isOpen) ans.classList.add('open');
+}
+
+// ════════════════════════════════════════════════════════════
+// CONTACTS
+// ════════════════════════════════════════════════════════════
+function callContact(name, number) { showToast(`📞 Calling ${name} (${number})…`); }
+
+// ════════════════════════════════════════════════════════════
+// TOAST / SPINNER
+// ════════════════════════════════════════════════════════════
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+function showSpinner() { document.getElementById('spinner').style.display = 'flex'; }
+function hideSpinner() { document.getElementById('spinner').style.display = 'none'; }
+
+// ════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  renderDoctors(DOCTORS);
+  if (localStorage.getItem('ct-dark') === '1') {
+    isDark = true;
+    document.documentElement.setAttribute('data-theme','dark');
+    const t = document.getElementById('theme-toggle');
+    if (t) t.classList.add('on');
+  }
+});
+
+// Offline detection
+window.addEventListener('online', () => {
+  const b = document.getElementById('offline-banner');
+  if (b) b.style.display = 'none';
+  showToast('✅ Back online');
+});
+window.addEventListener('offline', () => {
+  if (currentScreen === 'emergency') showOfflineBanner();
+  showToast('📡 You are offline. Cached data will be used.');
+});
+
+// Leaflet marker pulse CSS injection
+const style = document.createElement('style');
+style.textContent = `
+  @keyframes markerPulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.4), 0 2px 8px rgba(0,0,0,0.3); }
+    50% { box-shadow: 0 0 0 10px rgba(220,38,38,0), 0 2px 8px rgba(0,0,0,0.3); }
+  }
+`;
+document.head.appendChild(style);
+</script>
+</body>
+</html>
